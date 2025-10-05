@@ -1,0 +1,46 @@
+# Core dependencies
+langchain>=0.1.0
+langchain-community>=0.0.10
+langchain-openai>=0.0.5
+langchain-google-genai>=1.0.0
+langchain-chroma>=0.1.0
+langchain-huggingface>=0.0.1
+openai>=1.10.0
+google-generativeai>=0.3.0
+python-dotenv>=1.0.0
+
+# FastAPI dependencies
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6
+aiofiles>=23.2.0
+
+# Configuration management
+pydantic-settings>=2.0.0
+
+# Vector databases
+chromadb>=0.4.22
+pinecone-client>=3.0.0
+qdrant-client>=1.7.0
+
+# Embeddings and text processing
+sentence-transformers>=2.3.0
+tiktoken>=0.5.2
+
+# Document loaders
+pypdf>=4.0.0
+python-docx>=1.1.0
+beautifulsoup4>=4.12.0
+markdown>=3.5.0
+
+# Utilities
+numpy>=1.24.0
+pandas>=2.0.0
+requests>=2.31.0
+
+# Web scraping and PDF conversion
+reportlab>=4.0.0
+html2text>=2020.1.16
+
+# Development dependencies (optional - install with: pip install -e ".[dev]")
+# See pyproject.toml for the full list of dev dependencies

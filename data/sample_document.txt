@@ -1,0 +1,15 @@
+
+        Deep Learning and Neural Networks
+
+        Deep learning is a subset of machine learning based on artificial neural networks.
+        These networks are inspired by the structure and function of the human brain.
+
+        Neural networks consist of layers of interconnected nodes (neurons).
+        Each connection has a weight that adjusts during training.
+
+        Common applications include:
+        - Image recognition
+        - Natural language processing
+        - Speech recognition
+        - Autonomous vehicles
+        
