@@ -140,9 +140,61 @@ Answer:"""
         """Query the RAG system and get an answer"""
         start_time = time.time()
 
+        # Step 1: Log request received
+        logger.info(f"[STEP 1] Request received - Question: '{question[:100]}...' | Collection: {self.collection_name} | k={k}")
+        logger.debug(f"Full question: {question}")
+
+        # Step 2: Vector retrieval start
+        logger.info(f"[STEP 2] Starting vector retrieval - Searching for {k} similar documents")
+        retrieval_start = time.time()
+
         # Retrieve relevant documents
         relevant_docs = self.retrieve(question, k=k)
         retrieval_time = time.time()
+        retrieval_duration_ms = int((retrieval_time - retrieval_start) * 1000)
+
+        # Step 3: Vector retrieval complete
+        logger.info(f"[STEP 3] Vector retrieval complete - Found {len(relevant_docs)} documents in {retrieval_duration_ms}ms")
+        for i, doc in enumerate(relevant_docs):
+            logger.debug(f"  Doc {i+1}: {doc.page_content[:100]}... (metadata: {doc.metadata})")
+
+        # Step 3.5: Fetch prompt template from database
+        template_text = None
+        template_source = "default"
+        if self.enable_logging and self.db:
+            try:
+                template = self.db.get_collection_template(self.collection_name)
+                if template:
+                    template_text = template['template_text']
+                    template_source = "custom"
+                    logger.info(f"[STEP 3.5] Custom prompt template loaded - Template length: {len(template_text)} characters")
+                    logger.debug(f"Template preview: {template_text[:200]}...")
+                else:
+                    logger.info(f"[STEP 3.5] No custom template found - Using default template")
+            except Exception as e:
+                logger.warning(f"[STEP 3.5] Failed to fetch template, using default: {e}")
+
+        # Step 4: Context preparation
+        context_text = "\n\n".join([doc.page_content for doc in relevant_docs])
+        logger.info(f"[STEP 4] Context prepared - Combined context length: {len(context_text)} characters")
+        logger.debug(f"Context preview: {context_text[:200]}...")
+
+        # Step 5: Prompt construction (with or without template)
+        if template_text:
+            # Use custom template: [Template] + [Context] + [Question]
+            full_prompt_text = f"{template_text}\n\nContext:\n{context_text}\n\nQuestion: {question}\n\nAnswer:"
+            # Update the PROMPT object for the QA chain
+            custom_prompt = PromptTemplate(
+                template=f"{template_text}\n\nContext:\n{{context}}\n\nQuestion: {{question}}\n\nAnswer:",
+                input_variables=["context", "question"]
+            )
+        else:
+            # Use default template
+            full_prompt_text = self.prompt_template.format(context=context_text, question=question)
+            custom_prompt = self.PROMPT
+
+        logger.info(f"[STEP 5] Prompt constructed ({template_source} template) - Total prompt length: {len(full_prompt_text)} characters")
+        logger.debug(f"Full prompt:\n{full_prompt_text}")
 
         # Create retrieval QA chain
         qa_chain = RetrievalQA.from_chain_type(
@@ -150,8 +202,12 @@ Answer:"""
             chain_type="stuff",
             retriever=self.vector_store.vectorstore.as_retriever(search_kwargs={"k": k}),
             return_source_documents=True,
-            chain_type_kwargs={"prompt": self.PROMPT}
+            chain_type_kwargs={"prompt": custom_prompt}
         )
+
+        # Step 6: LLM request start
+        logger.info(f"[STEP 6] Sending request to LLM - Provider: {self.llm_provider} | Model: {self.llm_model}")
+        llm_start = time.time()
 
         # Get answer
         result = qa_chain({"query": question})
@@ -159,11 +215,18 @@ Answer:"""
 
         # Calculate durations
         total_duration_ms = int((end_time - start_time) * 1000)
-        llm_duration_ms = int((end_time - retrieval_time) * 1000)
+        llm_duration_ms = int((end_time - llm_start) * 1000)
 
-        # Log to database if enabled
+        # Step 7: LLM response received
+        logger.info(f"[STEP 7] LLM response received - Duration: {llm_duration_ms}ms")
+        logger.debug(f"Response: {result['result']}")
+        logger.info(f"Response preview: {result['result'][:150]}...")
+
+        # Step 8: Database logging
         if self.enable_logging:
             try:
+                logger.info(f"[STEP 8] Logging to database - Collection: {self.collection_name}")
+
                 # Log query to query_history
                 self.db.log_query(
                     collection_name=self.collection_name,
@@ -172,14 +235,12 @@ Answer:"""
                     results_count=len(result["source_documents"]),
                     duration_ms=total_duration_ms
                 )
+                logger.debug("  ✓ Logged to query_history table")
 
-                # Build full prompt with context for logging
-                context_text = "\n\n".join([doc.page_content for doc in result["source_documents"]])
-                full_prompt = self.prompt_template.format(context=context_text, question=question)
-
+                # Build full prompt with context for logging (reusing from Step 5)
                 # Log prompt/response to prompts table
                 self.db.save_prompt(
-                    prompt=full_prompt,
+                    prompt=full_prompt_text,
                     response=result["result"],
                     model=f"{self.llm_provider}/{self.llm_model}",
                     tokens_used=None,  # LangChain doesn't provide this easily
@@ -191,6 +252,7 @@ Answer:"""
                         "sources_count": len(result["source_documents"])
                     }
                 )
+                logger.debug("  ✓ Logged to prompts table")
 
                 # Save context if session_id is provided
                 if self.session_id:
@@ -208,11 +270,16 @@ Answer:"""
                             "duration_ms": total_duration_ms
                         }
                     )
+                    logger.debug(f"  ✓ Logged to contexts table (session: {self.session_id})")
 
-                logger.debug(f"Logged query to database: collection={self.collection_name}, duration={total_duration_ms}ms")
+                logger.info(f"[STEP 8] Database logging complete")
 
             except Exception as e:
-                logger.error(f"Failed to log query to database: {e}")
+                logger.error(f"[STEP 8] Failed to log query to database: {e}")
+
+        # Step 9: Request complete
+        logger.info(f"[STEP 9] Request complete - Total duration: {total_duration_ms}ms (Retrieval: {retrieval_duration_ms}ms, LLM: {llm_duration_ms}ms)")
+        logger.info("=" * 80)
 
         return {
             "question": question,

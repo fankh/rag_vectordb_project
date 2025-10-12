@@ -4,7 +4,7 @@ import os
 from functools import lru_cache
 from dotenv import load_dotenv
 
-from .services import RAGService, DocumentService, QueryService
+from .services import RAGService, DocumentService, QueryService, TemplateService
 from .persistence import CollectionMetadataStore
 from ..database.app_database import AppDatabase
 
@@ -45,3 +45,9 @@ def get_document_service() -> DocumentService:
 def get_query_service() -> QueryService:
     """Get singleton query service instance"""
     return QueryService(db=get_app_database())
+
+
+@lru_cache()
+def get_template_service() -> TemplateService:
+    """Get singleton template service instance"""
+    return TemplateService(db=get_app_database())

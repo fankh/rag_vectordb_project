@@ -179,6 +179,82 @@ class DocumentAddUrl(BaseModel):
         }
 
 
+class TemplateCreateRequest(BaseModel):
+    """Request model for creating/updating a prompt template"""
+    collection: str = Field(..., description="Collection name", min_length=1)
+    template_text: str = Field(..., description="Prompt template text", min_length=1)
+    created_by: Optional[str] = Field(default=None, description="User/manager who created the template")
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "collection": "python_docs",
+                "template_text": "You are a Python expert at CompanyX. Always use type hints and follow PEP8 standards.",
+                "created_by": "manager@company.com"
+            }
+        }
+
+
+class TemplateResponse(BaseModel):
+    """Response model for template operations"""
+    id: int
+    collection_name: str
+    template_text: str
+    is_active: bool
+    created_by: Optional[str]
+    created_at: str
+    updated_at: str
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "id": 1,
+                "collection_name": "python_docs",
+                "template_text": "You are a Python expert at CompanyX. Always use type hints and follow PEP8 standards.",
+                "is_active": True,
+                "created_by": "manager@company.com",
+                "created_at": "2025-10-12T10:30:00",
+                "updated_at": "2025-10-12T10:30:00"
+            }
+        }
+
+
+class TemplateListResponse(BaseModel):
+    """Response model for listing templates"""
+    templates: List[TemplateResponse]
+    count: int
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "templates": [
+                    {
+                        "id": 1,
+                        "collection_name": "python_docs",
+                        "template_text": "You are a Python expert...",
+                        "is_active": True,
+                        "created_by": "manager@company.com",
+                        "created_at": "2025-10-12T10:30:00",
+                        "updated_at": "2025-10-12T10:30:00"
+                    }
+                ],
+                "count": 1
+            }
+        }
+
+
+class TemplateStatusRequest(BaseModel):
+    """Request model for toggling template status"""
+    is_active: bool = Field(..., description="Whether the template should be active")
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "is_active": False
+            }
+        }
+
+
 class ErrorResponse(BaseModel):
     """Response model for errors"""
     detail: str

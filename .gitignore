@@ -185,3 +185,7 @@ sqlite/*.sqlite3-shm
 *.tmp
 temp/
 tmp/
+
+# Project context file (for development tracking only)
+PROJECT_CONTEXT.md
+todo

@@ -95,6 +95,21 @@ class AppDatabase:
             """
             )
 
+            # Prompt templates table - for manager-defined default prompts per collection
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS prompt_templates (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    collection_name TEXT UNIQUE NOT NULL,
+                    template_text TEXT NOT NULL,
+                    is_active BOOLEAN DEFAULT 1,
+                    created_by TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """
+            )
+
             # Create indexes for better performance
             cursor.execute(
                 "CREATE INDEX IF NOT EXISTS idx_contexts_session ON contexts(session_id)"
@@ -112,6 +127,7 @@ class AppDatabase:
             )
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_sessions_id ON sessions(session_id)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_collections_name ON collections(name)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_templates_collection ON prompt_templates(collection_name)")
 
             conn.commit()
 
@@ -459,6 +475,101 @@ class AppDatabase:
             conn.commit()
             return cursor.rowcount > 0
 
+    # === Prompt Template Management ===
+
+    def set_collection_template(
+        self,
+        collection_name: str,
+        template_text: str,
+        created_by: Optional[str] = None
+    ) -> int:
+        """Set or update prompt template for a collection"""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+
+            # Check if template already exists
+            cursor.execute(
+                "SELECT id FROM prompt_templates WHERE collection_name = ?",
+                (collection_name,)
+            )
+            existing = cursor.fetchone()
+
+            if existing:
+                # Update existing template
+                cursor.execute(
+                    """
+                    UPDATE prompt_templates
+                    SET template_text = ?, updated_at = CURRENT_TIMESTAMP, created_by = ?
+                    WHERE collection_name = ?
+                """,
+                    (template_text, created_by, collection_name),
+                )
+                conn.commit()
+                return existing["id"]
+            else:
+                # Insert new template
+                cursor.execute(
+                    """
+                    INSERT INTO prompt_templates (collection_name, template_text, created_by)
+                    VALUES (?, ?, ?)
+                """,
+                    (collection_name, template_text, created_by),
+                )
+                conn.commit()
+                return cursor.lastrowid
+
+    def get_collection_template(self, collection_name: str) -> Optional[Dict]:
+        """Get active prompt template for a collection"""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                SELECT * FROM prompt_templates
+                WHERE collection_name = ? AND is_active = 1
+            """,
+                (collection_name,),
+            )
+            row = cursor.fetchone()
+            return dict(row) if row else None
+
+    def list_all_templates(self) -> List[Dict]:
+        """List all prompt templates"""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                SELECT * FROM prompt_templates
+                ORDER BY created_at DESC
+            """
+            )
+            return [dict(row) for row in cursor.fetchall()]
+
+    def delete_collection_template(self, collection_name: str) -> bool:
+        """Delete prompt template for a collection"""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "DELETE FROM prompt_templates WHERE collection_name = ?",
+                (collection_name,)
+            )
+            conn.commit()
+            return cursor.rowcount > 0
+
+    def toggle_template_status(self, collection_name: str, is_active: bool) -> bool:
+        """Enable or disable a prompt template"""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                UPDATE prompt_templates
+                SET is_active = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE collection_name = ?
+            """,
+                (1 if is_active else 0, collection_name),
+            )
+            conn.commit()
+            return cursor.rowcount > 0
+
     # === Utility Methods ===
 
     def get_database_size(self) -> Dict[str, Any]:
@@ -473,7 +584,7 @@ class AppDatabase:
             cursor = conn.cursor()
 
             counts = {}
-            for table in ["contexts", "prompts", "query_history", "sessions", "collections"]:
+            for table in ["contexts", "prompts", "query_history", "sessions", "collections", "prompt_templates"]:
                 cursor.execute(f"SELECT COUNT(*) as count FROM {table}")
                 counts[table] = cursor.fetchone()["count"]
 

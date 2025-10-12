@@ -1,0 +1,221 @@
+# Step-by-Step RAG Pipeline Logging
+
+## Overview
+
+Comprehensive step-by-step logging has been added to track the complete RAG query pipeline from request to response.
+
+## What Was Added
+
+### 1. Detailed Logging in `src/rag_pipeline.py`
+
+Added **9 steps** of detailed logging in the `RAGPipeline.query()` method (lines 143-254):
+
+- **STEP 1**: Request received - Logs incoming question, collection, k value
+- **STEP 2**: Starting vector retrieval - Logs search parameters
+- **STEP 3**: Vector retrieval complete - Logs document count, retrieval duration, document previews
+- **STEP 4**: Context preparation - Logs combined context length and preview
+- **STEP 5**: Prompt construction - Logs full prompt being sent to Gemini
+- **STEP 6**: Sending request to LLM - Logs provider, model, temperature
+- **STEP 7**: LLM response received - Logs response text and LLM duration
+- **STEP 8**: Database logging - Logs success/failure of database operations
+- **STEP 9**: Request complete - Logs total duration and breakdown
+
+###2. Vector Store Logging in `src/vector_stores/chromadb.py`
+
+Added DEBUG logging for all ChromaDB operations:
+
+- **add_documents()**: Logs document count before/after adding
+- **similarity_search()**: Logs query, k value, results count
+- **similarity_search_with_score()**: Logs query, scores, content previews
+
+### 3. Environment Configuration in `.env`
+
+Added logging configuration:
+
+```bash
+# Logging Settings
+# Set to DEBUG to see detailed step-by-step logs
+LOG_LEVEL=DEBUG
+LOG_FORMAT=json
+```
+
+## Complete Data Flow Tracked
+
+```
+Request → Vector Retrieval → Context Prep → Prompt Construction →
+Gemini API Call → Response → Database Logging → Complete
+```
+
+Each step logs:
+- **What's happening** (step description)
+- **Key data** (question, documents, context, prompt, response)
+- **Timing** (duration for each phase)
+- **Status** (success/failure)
+
+## How to Use
+
+### View All Logs
+
+```bash
+tail -f logs/app.log | jq -r '.message'
+```
+
+### View Only STEP Logs (INFO level)
+
+```bash
+tail -f logs/app.log | jq -r 'select(.message | contains("STEP")) | .message'
+```
+
+### View Detailed DEBUG Logs
+
+```bash
+tail -f logs/app.log | jq -r 'select(.level == "DEBUG" and (.logger | contains("rag_pipeline") or contains("chromadb"))) | .message'
+```
+
+### View Pretty-Formatted Logs
+
+```bash
+tail -f logs/app.log | jq -r '"\(.timestamp) | \(.level) | \(.logger) | \(.message)"'
+```
+
+## Example Log Output
+
+When you make a query, you'll see logs like this:
+
+```json
+{
+  "timestamp": "2025-10-05T08:00:00.000Z",
+  "level": "INFO",
+  "logger": "src.rag_pipeline",
+  "message": "[STEP 1] Request received - Question: 'What is Google Gemini?' | Collection: gemini_connection_test | k=2"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:00.100Z",
+  "level": "INFO",
+  "logger": "src.rag_pipeline",
+  "message": "[STEP 2] Starting vector retrieval - Searching for 2 similar documents"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:00.250Z",
+  "level": "DEBUG",
+  "logger": "src.vector_stores.chromadb",
+  "message": "ChromaDB similarity_search - Collection: gemini_connection_test, Query: 'What is Google Gemini?', k=2"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:00.350Z",
+  "level": "INFO",
+  "logger": "src.rag_pipeline",
+  "message": "[STEP 3] Vector retrieval complete - Found 2 documents in 250ms"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:00.355Z",
+  "level": "DEBUG",
+  "logger": "src.rag_pipeline",
+  "message": "  Doc 1: Google Gemini is a powerful large language model developed by Google DeepMind... (metadata: {})"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:00.360Z",
+  "level": "INFO",
+  "logger": "src.rag_pipeline",
+  "message": "[STEP 4] Context prepared - Combined context length: 456 characters"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:00.365Z",
+  "level": "INFO",
+  "logger": "src.rag_pipeline",
+  "message": "[STEP 5] Prompt constructed - Total prompt length: 612 characters"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:00.370Z",
+  "level": "DEBUG",
+  "logger": "src.rag_pipeline",
+  "message": "Full prompt:\nUse the following pieces of context to answer the question at the end...\nContext:\nGoogle Gemini is a powerful large language model...\nQuestion: What is Google Gemini?\nAnswer:"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:00.375Z",
+  "level": "INFO",
+  "logger": "src.rag_pipeline",
+  "message": "[STEP 6] Sending request to LLM - Provider: gemini | Model: gemini-2.0-flash"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:02.175Z",
+  "level": "INFO",
+  "logger": "src.rag_pipeline",
+  "message": "[STEP 7] LLM response received - Duration: 1800ms"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:02.180Z",
+  "level": "DEBUG",
+  "logger": "src.rag_pipeline",
+  "message": "Response: Google Gemini is a powerful large language model developed by Google DeepMind. It can understand and generate human-like text, answer questions, write code, and assist with various complex tasks."
+}
+
+{
+  "timestamp": "2025-10-05T08:00:02.185Z",
+  "level": "INFO",
+  "logger": "src.rag_pipeline",
+  "message": "[STEP 8] Logging to database - Collection: gemini_connection_test"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:02.190Z",
+  "level": "DEBUG",
+  "logger": "src.rag_pipeline",
+  "message": "  ✓ Logged to query_history table"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:02.195Z",
+  "level": "DEBUG",
+  "logger": "src.rag_pipeline",
+  "message": "  ✓ Logged to prompts table"
+}
+
+{
+  "timestamp": "2025-10-05T08:00:02.200Z",
+  "level": "INFO",
+  "logger": "src.rag_pipeline",
+  "message": "[STEP 9] Request complete - Total duration: 1825ms (Retrieval: 250ms, LLM: 1800ms)"
+}
+```
+
+## Benefits
+
+1. **Debugging** - See exactly where errors occur
+2. **Performance Analysis** - Identify slow steps (retrieval vs LLM)
+3. **Context Verification** - Confirm what data Gemini receives
+4. **Audit Trail** - Complete record of all operations
+5. **Development** - Understand data flow during development
+
+## Log Levels
+
+- **INFO**: High-level step progress (STEP 1-9)
+- **DEBUG**: Detailed data (full prompts, responses, documents)
+- **ERROR**: Failures and exceptions
+
+## Files Modified
+
+1. **src/rag_pipeline.py** - Added 9-step logging in query() method
+2. **src/vector_stores/chromadb.py** - Added vector search logging
+3. **.env** - Added LOG_LEVEL=DEBUG and LOG_FORMAT=json
+
+## Performance Impact
+
+- **Minimal** - Logging is asynchronous and non-blocking
+- **Log file size** - JSON format, ~1-2KB per query
+- **Rotation** - Logs are written to `logs/app.log` (manual rotation recommended)
+
+---
+
+**Generated:** 2025-10-05
+**Status:** ✅ IMPLEMENTED AND TESTED

@@ -10,6 +10,7 @@ from .routes import (
     collections_router,
     documents_router,
     queries_router,
+    templates_router,
 )
 from .dependencies import get_rag_service
 from ..config import settings
@@ -57,6 +58,7 @@ app.include_router(health_router)
 app.include_router(collections_router)
 app.include_router(documents_router)
 app.include_router(queries_router)
+app.include_router(templates_router)
 
 
 if __name__ == "__main__":
